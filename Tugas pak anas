@@ -1,0 +1,399 @@
+/*
+UMKM Web - Single-file React App (React + Tailwind CSS)
+
+This file is a single-file React component suitable to paste into a Create React App / Vite + React project.
+
+Features included (mocked, client-side):
+- Sidebar + responsive layout
+- Dashboard (KPIs)
+- Product catalog (list, add/edit/delete) with localStorage persistence
+- Orders list (mocked) and simple status update
+- Simple analytics (sparkline using inline SVG)
+- Invoicing export (CSV) for orders
+- Team / Contacts and Settings placeholders
+- Search & filter for products
+- Export & Github push instructions (in comments)
+
+How to use:
+1. Create a new Vite React project (recommended):
+   npm create vite@latest my-umkm -- --template react
+   cd my-umkm
+   npm install
+2. Install Tailwind (follow Tailwind + Vite guide). Or use a template that already includes Tailwind.
+3. Paste this file into src/App.jsx and run `npm run dev`.
+4. Commit and push to GitHub:
+   git init
+   git add .
+   git commit -m "Initial UMKM web app"
+   gh repo create my-umkm --public --source=. --remote=origin --push
+   (or create repo on GitHub and push: git remote add origin <url>; git push -u origin main)
+
+Note: This is a demo app with client-side state only. For production you will need a backend (API, auth, DB) and proper build steps.
+*/
+
+import React, { useEffect, useMemo, useState } from "react";
+
+// Simple utility: unique id
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+function saveToStorage(key, value) {
+  localStorage.setItem(key, JSON.stringify(value));
+}
+function loadFromStorage(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw);
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function Icon({ name, className = "w-5 h-5" }) {
+  const icons = {
+    shop: (
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} className={className}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M3 9.75V6.75A2.25 2.25 0 015.25 4.5h13.5A2.25 2.25 0 0121 6.75v3" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M3 9.75h18l-1.5 9.75a1.5 1.5 0 01-1.5 1.5H6a1.5 1.5 0 01-1.5-1.5L3 9.75z" />
+      </svg>
+    ),
+    dashboard: (
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className={className} fill="none" strokeWidth={1.5}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M3 3v18h18" />
+      </svg>
+    ),
+    orders: (
+      <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24" fill="none" strokeWidth={1.5}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M3 7h18M3 12h18M3 17h18" />
+      </svg>
+    ),
+    settings: (
+      <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24" fill="none" strokeWidth={1.5}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 15.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7z" />
+      </svg>
+    ),
+  };
+  return icons[name] || null;
+}
+
+function Sidebar({ active, setActive }) {
+  const items = [
+    { id: "dashboard", label: "Dashboard", icon: "dashboard" },
+    { id: "products", label: "Produk", icon: "shop" },
+    { id: "orders", label: "Pesanan", icon: "orders" },
+    { id: "analytics", label: "Analitik", icon: "dashboard" },
+    { id: "settings", label: "Pengaturan", icon: "settings" },
+  ];
+
+  return (
+    <aside className="w-64 bg-white border-r p-4 hidden md:block">
+      <div className="mb-6">
+        <h2 className="text-xl font-semibold">Kripik Singkong Dashboard</h2>
+        <p className="text-sm text-gray-500">Kelola produk, pesanan, & laporan</p>
+      </div>
+      <nav className="space-y-1">
+        {items.map((it) => (
+          <button
+            key={it.id}
+            onClick={() => setActive(it.id)}
+            className={`flex items-center gap-3 w-full text-left px-3 py-2 rounded-md hover:bg-gray-50 ${active === it.id ? "bg-gray-100 font-medium" : "text-gray-700"}`}>
+            <Icon name={it.icon} />
+            <span>{it.label}</span>
+          </button>
+        ))}
+      </nav>
+
+      <div className="mt-6 text-sm text-gray-500">
+        <div>Pengguna: Pemilik Toko</div>
+        <div className="mt-2">Status: <span className="font-medium text-green-600">Online</span></div>
+      </div>
+    </aside>
+  );
+}
+
+function Header({ onSearch, onAdd }) {
+  return (
+    <header className="flex items-center justify-between p-4 border-b bg-white">
+      <div className="flex items-center gap-4">
+        <h1 className="text-lg font-semibold">Kripik Singkong</h1>
+        <div className="hidden sm:block">
+          <input onChange={(e) => onSearch(e.target.value)} placeholder="Cari produk atau pesanan..." className="border rounded-md px-3 py-1 text-sm w-72" />
+        </div>
+      </div>
+      <div className="flex items-center gap-3">
+        <button onClick={onAdd} className="bg-blue-600 text-white px-3 py-1 rounded-md text-sm">Tambah</button>
+        <div className="p-2 rounded-full border">U</div>
+      </div>
+    </header>
+  );
+}
+
+function KPI({ title, value, delta }) {
+  return (
+    <div className="bg-white p-4 rounded-lg border">
+      <div className="text-sm text-gray-500">{title}</div>
+      <div className="mt-2 text-2xl font-semibold">{value}</div>
+      {delta && <div className="text-sm text-green-600">{delta}</div>}
+    </div>
+  );
+}
+
+function DashboardView({ products, orders }) {
+  const totalSales = orders.reduce((s, o) => s + o.total, 0);
+  const totalOrders = orders.length;
+  const totalProducts = products.length;
+  const revenue = `Rp ${totalSales.toLocaleString('id-ID')}`;
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <KPI title="Pendapatan" value={revenue} delta="+8% dari bulan lalu" />
+        <KPI title="Pesanan" value={totalOrders} />
+        <KPI title="Produk aktif" value={totalProducts} />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="lg:col-span-2 bg-white p-4 rounded border">
+          <h3 className="font-medium">Ringkasan Pesanan Terbaru</h3>
+          <ul className="mt-3 space-y-2">
+            {orders.slice(0, 6).map((o) => (
+              <li key={o.id} className="flex justify-between items-center">
+                <div>
+                  <div className="font-medium">Pesanan #{o.id}</div>
+                  <div className="text-sm text-gray-500">{o.items.length} item — {o.customer}</div>
+                </div>
+                <div className="text-sm">Rp {o.total.toLocaleString('id-ID')}</div>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="bg-white p-4 rounded border">
+          <h3 className="font-medium">Performa Mingguan</h3>
+          <div className="mt-3">
+            {/* Simple sparkline using inline svg */}
+            <svg viewBox="0 0 100 30" className="w-full h-12">
+              <polyline fill="none" strokeWidth={2} points="0,20 15,10 30,15 45,7 60,12 75,4 90,9 100,6" />
+            </svg>
+            <div className="text-xs text-gray-500 mt-2">Kunjungan & penjualan</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ProductsView({ products, setProducts, query }) {
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState({ name: "", price: 0, stock: 0 });
+
+  useEffect(() => {
+    if (editing) {
+      setForm(editing);
+    } else {
+      setForm({ name: "", price: 0, stock: 0 });
+    }
+  }, [editing]);
+
+  const save = () => {
+    if (!form.name) return alert('Nama produk harus diisi');
+    if (editing) {
+      setProducts((prev) => prev.map((p) => (p.id === editing.id ? { ...editing, ...form } : p)));
+      setEditing(null);
+    } else {
+      const item = { id: uid(), ...form };
+      setProducts((prev) => [item, ...prev]);
+    }
+  };
+
+  const del = (id) => {
+    if (!confirm('Hapus produk ini?')) return;
+    setProducts((prev) => prev.filter((p) => p.id !== id));
+  };
+
+  const filtered = products.filter((p) => (!query || p.name.toLowerCase().includes(query.toLowerCase())));
+
+  return (
+    <div className="space-y-4">
+      <div className="bg-white p-4 rounded border">
+        <h3 className="font-medium">Produk</h3>
+        <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-3">
+          <input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Nama produk" className="border rounded px-2 py-1" />
+          <input type="number" value={form.price} onChange={(e) => setForm((f) => ({ ...f, price: Number(e.target.value) }))} placeholder="Harga (Rp)" className="border rounded px-2 py-1" />
+          <input type="number" value={form.stock} onChange={(e) => setForm((f) => ({ ...f, stock: Number(e.target.value) }))} placeholder="Stok" className="border rounded px-2 py-1" />
+        </div>
+        <div className="mt-3 flex gap-2">
+          <button onClick={save} className="bg-green-600 text-white px-3 py-1 rounded">Simpan</button>
+          {editing && <button onClick={() => setEditing(null)} className="px-3 py-1 border rounded">Batal</button>}
+        </div>
+      </div>
+
+      <div className="bg-white p-4 rounded border">
+        <h4 className="font-medium">Daftar Produk ({filtered.length})</h4>
+        <div className="mt-3 space-y-2">
+          {filtered.map((p) => (
+            <div key={p.id} className="flex items-center justify-between border rounded p-2">
+              <div>
+                <div className="font-medium">{p.name}</div>
+                <div className="text-sm text-gray-500">Rp {Number(p.price).toLocaleString('id-ID')} — Stok: {p.stock}</div>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => setEditing(p)} className="px-2 py-1 border rounded text-sm">Edit</button>
+                <button onClick={() => del(p.id)} className="px-2 py-1 border rounded text-sm">Hapus</button>
+              </div>
+            </div>
+          ))}
+          {filtered.length === 0 && <div className="text-sm text-gray-500">Tidak ada produk.</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OrdersView({ orders, setOrders }) {
+  const updateStatus = (id, status) => {
+    setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o)));
+  };
+
+  const exportCSV = () => {
+    const header = ['id','customer','total','status','items'];
+    const rows = orders.map(o => [o.id,o.customer,o.total,o.status, o.items.map(i=>i.name+" ("+i.qty+")").join('; ')]);
+    const csv = [header, ...rows].map(r => r.map(cell => `"${String(cell).replace(/"/g,'""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'orders.csv'; a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-between items-center bg-white p-3 rounded border">
+        <div className="font-medium">Pesanan ({orders.length})</div>
+        <div className="flex gap-2">
+          <button onClick={exportCSV} className="px-3 py-1 border rounded text-sm">Export CSV</button>
+        </div>
+      </div>
+
+      <div className="bg-white p-4 rounded border">
+        <ul className="space-y-2">
+          {orders.map(o => (
+            <li key={o.id} className="border rounded p-3 flex justify-between items-start">
+              <div>
+                <div className="font-medium">Pesanan #{o.id} — {o.customer}</div>
+                <div className="text-sm text-gray-500">{o.items.length} item — Rp {o.total.toLocaleString('id-ID')}</div>
+                <div className="mt-2 text-sm">{o.items.map(it => (<div key={it.id}>{it.name} × {it.qty}</div>))}</div>
+              </div>
+              <div className="text-right">
+                <div className="text-sm">{o.status}</div>
+                <div className="mt-2 flex flex-col gap-2">
+                  <button onClick={() => updateStatus(o.id, 'diproses')} className="px-2 py-1 border rounded text-sm">Proses</button>
+                  <button onClick={() => updateStatus(o.id, 'dikirim')} className="px-2 py-1 border rounded text-sm">Kirim</button>
+                </div>
+              </div>
+            </li>
+          ))}
+          {orders.length === 0 && <div className="text-sm text-gray-500">Belum ada pesanan.</div>}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+export default function UMKMApp() {
+  const [active, setActive] = useState('dashboard');
+  const [products, setProducts] = useState(() => loadFromStorage('umkm_products', [
+    { id: uid(), name: 'Kripik Singkong Original', price: 15000, stock: 120 },
+    { id: uid(), name: 'Kripik Singkong Balado', price: 18000, stock: 80 },
+    { id: uid(), name: 'Kripik Singkong Keju', price: 20000, stock: 60 },
+  ]));
+  const [orders, setOrders] = useState(() => loadFromStorage('umkm_orders', [
+    { id: uid(), customer: 'Budi', total: 30000, status: 'baru', items: [{ id: uid(), name: 'Kripik Singkong Original', qty: 2 }] },
+    { id: uid(), customer: 'Siti', total: 18000, status: 'diproses', items: [{ id: uid(), name: 'Kripik Singkong Balado', qty: 1 }] },
+  ]));
+
+  const [query, setQuery] = useState('');
+
+  useEffect(() => saveToStorage('umkm_products', products), [products]);
+  useEffect(() => saveToStorage('umkm_orders', orders), [orders]);
+
+  const handleAdd = () => {
+    // context-aware add: products or orders
+    if (active === 'products') {
+      // open quick add by focusing a hidden input — simple fallback: setActive to products and do nothing
+      alert('Gunakan form Tambah di halaman Produk untuk menambah produk.');
+    } else if (active === 'orders') {
+      alert('Untuk demo: pesanan dibuat otomatis dari produk. Pilih produk lalu klik "Beli" (demo).');
+    } else {
+      setActive('products');
+    }
+  };
+
+  const createOrderFromProduct = (productId) => {
+    const p = products.find(x => x.id === productId);
+    if (!p) return;
+    if (p.stock <= 0) return alert('Stok habis');
+    const ord = { id: uid(), customer: 'Pembeli Demo', total: p.price, status: 'baru', items: [{ id: uid(), name: p.name, qty: 1 }] };
+    setOrders(prev => [ord, ...prev]);
+    setProducts(prev => prev.map(x => x.id === p.id ? { ...x, stock: x.stock - 1 } : x));
+    setActive('orders');
+  };
+
+  const content = useMemo(() => {
+    switch (active) {
+      case 'dashboard':
+        return <DashboardView products={products} orders={orders} />;
+      case 'products':
+        return <ProductsView products={products} setProducts={setProducts} query={query} />;
+      case 'orders':
+        return <OrdersView orders={orders} setOrders={setOrders} />;
+      case 'analytics':
+        return (
+          <div className="space-y-4">
+            <div className="bg-white p-4 rounded border">Analitik (demo): lihat grafik penjualan, produk terlaris, dll.</div>
+            <div className="bg-white p-4 rounded border">Produk terlaris:
+              <ul className="mt-2">
+                {products.slice(0,3).map(p => <li key={p.id}>{p.name} — terjual: {Math.max(0, 10 - (p.stock||0))}</li>)}
+              </ul>
+            </div>
+          </div>
+        );
+      case 'settings':
+        return <div className="bg-white p-4 rounded border">Pengaturan profil, metode pembayaran, pajak, notifikasi.</div>;
+      default:
+        return <div>Belum ada</div>;
+    }
+  }, [active, products, orders, query]);
+
+  return (
+    <div className="min-h-screen bg-gray-50 font-sans">
+      <div className="flex">
+        <Sidebar active={active} setActive={setActive} />
+        <div className="flex-1">
+          <Header onSearch={setQuery} onAdd={handleAdd} />
+          <main className="p-4">
+            {content}
+
+            {/* Quick product cards for demo buying */}
+            <div className="mt-6">
+              <h3 className="font-medium">Demo: Toko Cepat</h3>
+              <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                {products.map(p => (
+                  <div key={p.id} className="bg-white p-3 rounded border">
+                    <div className="font-medium">{p.name}</div>
+                    <div className="text-sm text-gray-500">Rp {Number(p.price).toLocaleString('id-ID')}</div>
+                    <div className="mt-2 flex gap-2">
+                      <button onClick={() => createOrderFromProduct(p.id)} className="px-3 py-1 bg-blue-600 text-white rounded text-sm">Beli</button>
+                      <button onClick={() => { navigator.clipboard?.writeText(p.name + ' - Rp ' + p.price); alert('Disalin!'); }} className="px-3 py-1 border rounded text-sm">Salin</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+          </main>
+        </div>
+      </div>
+    </div>
+  );
+}
